@@ -107,7 +107,11 @@
   // ---------- dirección del sistema: viene en ?api=… (la pone el sistema al abrir el lector) o se guardó antes
   var q = new URLSearchParams(location.search);
   var valida = function (u) { return /^https:\/\/script\.google(usercontent)?\.com\/.+\/(exec|dev)(\?.*)?$/.test(u || ''); };
-  if (valida(q.get('api'))) { guardar('lector_api', q.get('api')); history.replaceState(null, '', location.pathname); }
+  if (valida(q.get('api'))) guardar('lector_api', q.get('api'));
+  // ?t=… : activado con el QR de la caja; entra directo con esa sesión (sin usuario ni PIN)
+  var tQR = /^[A-Za-z0-9-]{20,64}$/.test(q.get('t') || '') ? q.get('t') : '';
+  if (tQR) { guardar('lector_token', tQR); guardar('lector_usuario', null); }
+  if (q.get('api') || q.get('t')) history.replaceState(null, '', location.pathname);
   var API = leer('lector_api') || '';
   var S = { token: leer('lector_token') || '', usuario: JSON.parse(leer('lector_usuario') || 'null') };
 
@@ -263,7 +267,13 @@
   function arrancar() {
     if (!API) { ver('vConfig'); return; }
     llamar('lector_info').then(function (r) { $('kEmp').textContent = r.negocio; document.title = 'Lector · ' + r.negocio; }).catch(function () { });
-    if (S.token && S.usuario) entrar(); else salir(true);
+    if (S.token && S.usuario) entrar();
+    else if (S.token) {   // vino del QR: se pide quién es y entra
+      ver('vLector'); mostrar('', '<div class="loading">Conectando con la caja…</div>');
+      llamar('lector_ping', { t: S.token }).then(function (u) { S.usuario = u; guardar('lector_usuario', JSON.stringify(u)); guardar('lector_ultimo_usuario', u.usuario); entrar(); })
+        .catch(function (e) { salir(true, /SESION|sesi/i.test(e.message) ? 'El código QR ya venció. Genere otro en la caja.' : e.message); });
+    }
+    else salir(true);
   }
   arrancar();
 })();
