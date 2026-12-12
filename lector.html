@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d14">
+<title>Lector de códigos</title>
+<style>
+  :root { --bg: #0b0d14; --surface: #1a1b26; --line: #2a2c3b; --ink: #f4f4f8; --muted: #9a9cb0; --primary: #f97316; --gain: #22c55e; --loss: #ef4444; --warn: #f59e0b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+  .app { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  .k-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.2rem; background: #13141d; border-bottom: 1px solid var(--line); }
+  .k-emp { font-weight: 800; font-size: 1.15rem; line-height: 1.2; }
+  .k-punto { color: var(--muted); margin-top: .2rem; }
+  .k-reloj { text-align: right; flex: none; }
+  #kHora { font-size: 1.9rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  #kFecha { color: var(--muted); text-transform: capitalize; margin-top: .25rem; font-size: .95rem; }
+  .k-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.1rem; padding: 1.4rem 1.2rem; text-align: center; }
+  .k-msg { width: min(640px, 100%); min-height: 15rem; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.8rem 1.2rem; border-radius: 26px; background: var(--surface); border: 1px solid var(--line); transition: background .2s, border-color .2s; }
+  .k-msg h1 { font-size: 1.9rem; line-height: 1.15; margin: .5rem 0 .3rem; letter-spacing: -.02em; }
+  .k-msg p { color: var(--muted); font-size: 1.1rem; margin: .2rem 0; }
+  .k-msg.ok { background: #13301f; border-color: var(--gain); }
+  .k-msg.mal { background: #3a1517; border-color: var(--loss); }
+  .k-sent { text-transform: uppercase; letter-spacing: .1em; font-weight: 800; color: var(--gain) !important; font-size: .95rem !important; }
+  .k-msg.mal .k-sent { color: #fca5a5 !important; }
+  .k-icono svg { width: 64px; height: 64px; color: var(--primary); }
+  .k-cam { width: min(640px, 100%); position: relative; border-radius: 20px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  .k-cam video { width: 100%; height: min(46vh, 420px); object-fit: cover; display: block; }
+  .k-cam .mira { position: absolute; inset: 20% 10%; border: 3px solid rgba(255,255,255,.85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0,0,0,.28); pointer-events: none; }
+  .k-cam.ok .mira { border-color: var(--gain); }
+  .k-acts { width: min(640px, 100%); display: flex; flex-direction: column; gap: .8rem; align-items: center; }
+  .btn { font: inherit; font-size: 1.15rem; font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 1rem 1.2rem; width: min(440px, 100%); cursor: pointer; }
+  .btn:active { transform: scale(.98); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.sm { width: auto; font-size: 1rem; padding: .7rem 1.1rem; border-radius: 14px; }
+  .k-pie { display: flex; justify-content: flex-end; padding: 0 1.2rem 1.2rem; }
+  .ultimos { width: min(640px, 100%); list-style: none; margin: 0; padding: 0; text-align: left; }
+  .ultimos li { display: flex; gap: .6rem; padding: .55rem .2rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .95rem; }
+  .ultimos b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .login { width: min(440px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 1.6rem 1.3rem; text-align: left; }
+  .login h1 { text-align: center; font-size: 1.6rem; margin: .4rem 0 .2rem; }
+  .login p.sub { text-align: center; color: var(--muted); margin: 0 0 1.2rem; }
+  .f { display: block; margin-bottom: .9rem; }
+  .f span { display: block; font-size: .9rem; color: var(--muted); margin-bottom: .35rem; font-weight: 600; }
+  .in { width: 100%; font: inherit; font-size: 1.3rem; color: var(--ink); background: #11121a; border: 1px solid var(--line); border-radius: 14px; padding: .85rem 1rem; text-align: center; letter-spacing: .06em; }
+  .in:focus { outline: none; border-color: var(--primary); }
+  .err { color: #fca5a5; min-height: 1.3rem; text-align: center; margin: .3rem 0 .7rem; }
+  .oculto { display: none !important; }
+  .k-main.cam { justify-content: flex-start; } .k-main.cam .k-msg { min-height: 7.5rem; padding: 1rem; } .k-main.cam .k-msg h1 { font-size: 1.4rem; } .k-main.cam .k-icono { display: none; }
+  .loading { color: var(--muted); font-size: 1.1rem; }
+  .config { width: min(560px, 100%); text-align: left; }
+  @media (max-width: 420px) { .k-emp { font-size: 1.05rem; } #kHora { font-size: 1.6rem; } .k-msg h1 { font-size: 1.6rem; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="k-head">
+    <div><div class="k-emp" id="kEmp">Lector de códigos</div><div class="k-punto" id="kPunto">Celular como lector</div></div>
+    <div class="k-reloj"><div id="kHora"></div><div id="kFecha"></div></div>
+  </header>
+
+  <!-- sin dirección del sistema -->
+  <main class="k-main oculto" id="vConfig">
+    <div class="k-msg config"><h1>Falta conectar el sistema</h1>
+      <p>Abra esta página desde el enlace del sistema en el celular (se conecta solo), o pegue aquí la dirección del sistema (termina en <b>/exec</b>).</p>
+      <input class="in" id="cfgApi" placeholder="https://script.google.com/macros/s/…/exec" style="margin-top:1rem;font-size:1rem;letter-spacing:0">
+      <div class="err" id="cfgErr"></div>
+      <button class="btn primary" id="cfgOk">Conectar</button></div>
+  </main>
+
+  <!-- ingreso -->
+  <main class="k-main oculto" id="vLogin">
+    <form class="login" id="fLogin" autocomplete="off">
+      <h1>Lector de códigos</h1>
+      <p class="sub">Entre con el mismo usuario de la caja</p>
+      <label class="f"><span>Usuario</span><input class="in" id="iUsuario" autocapitalize="characters" autocomplete="off" placeholder="Ej. JORGE"></label>
+      <label class="f"><span>PIN</span><input class="in" id="iPin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="••••"></label>
+      <div class="err" id="eLogin"></div>
+      <button class="btn primary" id="bLogin" type="submit" style="width:100%">Entrar</button>
+    </form>
+  </main>
+
+  <!-- lector -->
+  <main class="k-main oculto" id="vLector">
+    <div class="k-msg" id="kMsg"></div>
+    <div class="k-cam oculto" id="kCam"><video id="kVid" playsinline muted></video><div class="mira"></div></div>
+    <div class="k-acts">
+      <button class="btn primary" id="bCam">Escanear con la cámara</button>
+      <button class="btn" id="bFoto">Foto del código</button><input type="file" id="iFoto" accept="image/*" capture="environment" class="oculto">
+      <button class="btn" id="bEscribir">Escribir el código</button>
+    </div>
+    <ul class="ultimos" id="ultimos"></ul>
+  </main>
+  <div class="k-pie oculto" id="kPie"><button class="btn sm" id="bSalir">Salir</button></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var ZXING = 'https:' + '//cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var guardar = function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } };
+  var leer = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+
+  // ---------- dirección del sistema: viene en ?api=… (la pone el sistema al abrir el lector) o se guardó antes
+  var q = new URLSearchParams(location.search);
+  var valida = function (u) { return /^https:\/\/script\.google(usercontent)?\.com\/.+\/(exec|dev)(\?.*)?$/.test(u || ''); };
+  if (valida(q.get('api'))) { guardar('lector_api', q.get('api')); history.replaceState(null, '', location.pathname); }
+  var API = leer('lector_api') || '';
+  var S = { token: leer('lector_token') || '', usuario: JSON.parse(leer('lector_usuario') || 'null') };
+
+  // ---------- llamadas al sistema (JSONP: la página está fuera de Google)
+  var n = 0;
+  function llamar(accion, datos) {
+    return new Promise(function (ok, mal) {
+      var cb = '_lc' + Date.now() + (n++), s = document.createElement('script'), fin;
+      var params = new URLSearchParams(Object.assign({ accion: accion, callback: cb, _: Date.now() }, datos || {}));
+      var limpiar = function () { clearTimeout(fin); delete window[cb]; s.remove(); };
+      window[cb] = function (r) { limpiar(); if (r && r.ok) ok(r.data); else mal(new Error((r && r.error) || 'Error del sistema.')); };
+      s.onerror = function () { limpiar(); mal(new Error('No hay conexión con el sistema.')); };
+      fin = setTimeout(function () { limpiar(); mal(new Error('El sistema no respondió. Revise el internet.')); }, 25000);
+      s.src = API + (API.indexOf('?') >= 0 ? '&' : '?') + params.toString();
+      document.head.appendChild(s);
+    });
+  }
+
+  // ---------- reloj
+  function reloj() { var d = new Date(); $('kHora').textContent = d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); $('kFecha').textContent = d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  reloj(); setInterval(reloj, 1000);
+
+  function ver(id) { ['vConfig', 'vLogin', 'vLector'].forEach(function (v) { $(v).classList.toggle('oculto', v !== id); }); $('kPie').classList.toggle('oculto', id !== 'vLector'); }
+
+  // ---------- sonido y mensajes
+  var audio = null;
+  function sonido(ok) { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); var o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = ok ? 1250 : 260; g.gain.value = .15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (ok ? .1 : .35)); } catch (e) { } if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); }
+  var ICONO = '<div class="k-icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></div>';
+  function inicial() { return ICONO + '<h1>Escanee el producto</h1><p>Lo que lea pasa a la caja de <b>' + esc(S.usuario ? S.usuario.usuario : '') + '</b> (pantalla Ventas).</p>'; }
+  var tVolver = null;
+  function mostrar(cls, html, ms) { clearTimeout(tVolver); var m = $('kMsg'); m.className = 'k-msg ' + (cls || ''); m.innerHTML = html; if (cls) tVolver = setTimeout(function () { m.className = 'k-msg'; m.innerHTML = inicial(); }, ms || (cls === 'mal' ? 4500 : 3000)); }
+
+  // ---------- enviar un código a la caja
+  var enviando = false;
+  function enviar(codigo) {
+    codigo = String(codigo || '').trim(); if (!codigo || enviando) return;
+    enviando = true; mostrar('', '<div class="loading">Enviando ' + esc(codigo) + '…</div>');
+    llamar('lector_enviar', { t: S.token, codigo: codigo }).then(function (r) {
+      if (!r.ok) { sonido(false); mostrar('mal', '<p class="k-sent">No existe</p><h1>' + esc(codigo) + '</h1><p>Ese código no está en el sistema.</p>'); return; }
+      sonido(true); mostrar('ok', '<p class="k-sent">Enviado a la caja</p><h1>' + esc(r.desc) + '</h1><p>' + esc(r.codigo) + '</p>');
+      $('kCam').classList.add('ok'); setTimeout(function () { $('kCam').classList.remove('ok'); }, 600);
+      var li = document.createElement('li'); li.innerHTML = '<b>' + esc(r.codigo) + '</b> ' + esc(r.desc); $('ultimos').prepend(li);
+      while ($('ultimos').children.length > 5) $('ultimos').lastChild.remove();
+    }).catch(function (e) {
+      sonido(false);
+      if (/SESION_EXPIRADA|sesi[oó]n/i.test(e.message)) { salir(true, 'Su sesión terminó. Ingrese de nuevo.'); return; }
+      mostrar('mal', '<p class="k-sent">No se envió</p><h1>' + esc(codigo) + '</h1><p>' + esc(e.message) + '</p>');
+    }).then(function () { enviando = false; });
+  }
+
+  // ---------- lector de códigos (el del navegador si existe; si no, ZXing)
+  var nativo = null, mfr = null, canvas = document.createElement('canvas');
+  function cargarZX() {
+    if (window.ZXing) return Promise.resolve();
+    return new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = ZXING; s.onload = ok; s.onerror = function () { mal(new Error('No se pudo cargar el lector (revise el internet).')); }; document.head.appendChild(s); });
+  }
+  function prepararNativo() {
+    if (nativo !== null || !('BarcodeDetector' in window)) { if (nativo === null) nativo = false; return Promise.resolve(nativo); }
+    return BarcodeDetector.getSupportedFormats().then(function (f) {
+      nativo = f.indexOf('qr_code') >= 0 && f.indexOf('code_128') >= 0 ? new BarcodeDetector({ formats: f.filter(function (x) { return /qr_code|code_128|code_39|ean_13|ean_8|upc_a|upc_e|itf/.test(x); }) }) : false;
+      return nativo;
+    }).catch(function () { nativo = false; return false; });
+  }
+  function leerCodigo(fuente, w, h) {
+    var k = Math.min(1, 1000 / Math.max(w, h));
+    canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
+    canvas.getContext('2d', { willReadFrequently: true }).drawImage(fuente, 0, 0, canvas.width, canvas.height);
+    return prepararNativo().then(function (nat) {
+      if (nat) return nat.detect(canvas).then(function (r) { return r.length ? r[0].rawValue : ''; }).catch(function () { return ''; });
+      return cargarZX().then(function () {
+        var Z = window.ZXing;
+        if (!mfr) { var hs = new Map(), f = Z.BarcodeFormat; hs.set(Z.DecodeHintType.POSSIBLE_FORMATS, [f.QR_CODE, f.CODE_128, f.EAN_13, f.EAN_8, f.UPC_A, f.UPC_E, f.CODE_39, f.ITF]); hs.set(Z.DecodeHintType.TRY_HARDER, true); mfr = new Z.MultiFormatReader(); mfr.setHints(hs); }
+        try { return mfr.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); } catch (e) { return ''; }
+      });
+    });
+  }
+
+  // ---------- cámara en vivo (cámara trasera)
+  var stream = null, bucle = null, ocupado = false, ultimo = '', tVisto = 0;
+  function abrirCamara() {
+    if (stream) { cerrarCamara(); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { mostrar('mal', '<h1>Este navegador no da la cámara</h1><p>Use <b>Foto del código</b>.</p>'); return; }
+    $('bCam').textContent = 'Encendiendo la cámara…';
+    navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }).then(function (st) {
+      stream = st; var v = $('kVid'); v.srcObject = st; $('kCam').classList.remove('oculto'); $('vLector').classList.add('cam');
+      $('bCam').textContent = 'Cerrar cámara'; guardar('lector_cam', '1');
+      return v.play().then(function () {
+        bucle = setInterval(function () {
+          if (!stream || ocupado || enviando || !v.videoWidth) return;
+          ocupado = true;
+          leerCodigo(v, v.videoWidth, v.videoHeight).then(function (t) {
+            if (!t) return;
+            // el mismo código sigue frente a la cámara: no se repite hasta que salga de la vista
+            if (t === ultimo && Date.now() - tVisto < 1500) { tVisto = Date.now(); return; }
+            ultimo = t; tVisto = Date.now(); enviar(t);
+          }).catch(function (e) { mostrar('mal', '<h1>Sin lector</h1><p>' + esc(e.message) + '</p>'); cerrarCamara(); })
+            .then(function () { ocupado = false; });
+        }, 220);
+      });
+    }).catch(function (e) {
+      $('bCam').textContent = 'Escanear con la cámara';
+      mostrar('mal', e && e.name === 'NotAllowedError'
+        ? '<h1>Sin permiso de cámara</h1><p>Toque el candado de la barra de direcciones → Cámara → Permitir, y vuelva a intentar. O use <b>Foto del código</b>.</p>'
+        : '<h1>No se pudo abrir la cámara</h1><p>Use <b>Foto del código</b>.</p>', 7000);
+    });
+  }
+  function cerrarCamara() { clearInterval(bucle); if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; $('kCam').classList.add('oculto'); $('vLector').classList.remove('cam'); $('bCam').textContent = 'Escanear con la cámara'; guardar('lector_cam', null); }
+
+  // ---------- foto del código
+  $('bFoto').onclick = function () { $('iFoto').value = ''; $('iFoto').click(); };
+  $('iFoto').onchange = function () {
+    var f = $('iFoto').files && $('iFoto').files[0]; if (!f) return;
+    mostrar('', '<div class="loading">Leyendo el código…</div>');
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function () {
+      leerCodigo(img, img.naturalWidth, img.naturalHeight).then(function (t) {
+        URL.revokeObjectURL(url);
+        if (t) enviar(t); else { sonido(false); mostrar('mal', '<h1>No se encontró el código</h1><p>Tome la foto más cerca, con buena luz y sin reflejos.</p>'); }
+      }).catch(function (e) { mostrar('mal', '<h1>No se pudo leer</h1><p>' + esc(e.message) + '</p>'); });
+    };
+    img.onerror = function () { mostrar('mal', '<h1>No se pudo abrir la foto</h1>'); };
+    img.src = url;
+  };
+  $('bEscribir').onclick = function () { var v = prompt('Código del producto'); if (v) enviar(v); };
+  $('bCam').onclick = abrirCamara;
+
+  // ---------- ingreso / salida
+  $('fLogin').addEventListener('submit', function (ev) {
+    ev.preventDefault(); $('eLogin').textContent = ''; $('bLogin').disabled = true; $('bLogin').textContent = 'Entrando…';
+    llamar('lector_login', { usuario: $('iUsuario').value, pin: $('iPin').value }).then(function (r) {
+      S.token = r.token; S.usuario = r.usuario; guardar('lector_token', r.token); guardar('lector_usuario', JSON.stringify(r.usuario)); guardar('lector_ultimo_usuario', r.usuario.usuario);
+      $('iPin').value = ''; entrar();
+    }).catch(function (e) { $('eLogin').textContent = e.message; })
+      .then(function () { $('bLogin').disabled = false; $('bLogin').textContent = 'Entrar'; });
+  });
+  var ping = null;
+  function entrar() {
+    $('kPunto').textContent = 'Lector · ' + (S.usuario.nombre || S.usuario.usuario);
+    ver('vLector'); mostrar('', inicial());
+    clearInterval(ping); ping = setInterval(function () { llamar('lector_ping', { t: S.token }).catch(function (e) { if (/SESION_EXPIRADA|sesi[oó]n/i.test(e.message)) salir(true, 'Su sesión terminó. Ingrese de nuevo.'); }); }, 45000);
+    if (leer('lector_cam')) abrirCamara();
+  }
+  function salir(silencioso, motivo) {
+    if (!silencioso && S.token) llamar('lector_salir', { t: S.token }).catch(function () { });
+    cerrarCamara(); clearInterval(ping); S.token = ''; S.usuario = null; guardar('lector_token', null); guardar('lector_usuario', null);
+    $('eLogin').textContent = motivo || ''; ver('vLogin'); $('iUsuario').value = leer('lector_ultimo_usuario') || ''; ($('iUsuario').value ? $('iPin') : $('iUsuario')).focus();
+  }
+  $('bSalir').onclick = function () { if (confirm('¿Salir del lector?')) salir(false); };
+
+  // ---------- configurar la dirección a mano (si no vino en el enlace)
+  $('cfgOk').onclick = function () { var u = $('cfgApi').value.trim(); if (!valida(u)) { $('cfgErr').textContent = 'Debe ser la dirección del sistema, termina en /exec'; return; } guardar('lector_api', u); API = u; arrancar(); };
+
+  function arrancar() {
+    if (!API) { ver('vConfig'); return; }
+    llamar('lector_info').then(function (r) { $('kEmp').textContent = r.negocio; document.title = 'Lector · ' + r.negocio; }).catch(function () { });
+    if (S.token && S.usuario) entrar(); else salir(true);
+  }
+  arrancar();
+})();
+</script>
+</body>
+</html>
