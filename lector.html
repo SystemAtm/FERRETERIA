@@ -38,6 +38,7 @@
   .ultimos { width: min(640px, 100%); list-style: none; margin: 0; padding: 0; text-align: left; }
   .ultimos li { display: flex; gap: .6rem; padding: .55rem .2rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .95rem; }
   .ultimos b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ultimos .est { color: var(--gain); font-weight: 700; white-space: nowrap; } .ultimos li.pend .est { color: var(--warn); }
   .login { width: min(440px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 26px; padding: 1.6rem 1.3rem; text-align: left; }
   .login h1 { text-align: center; font-size: 1.6rem; margin: .4rem 0 .2rem; }
   .login p.sub { text-align: center; color: var(--muted); margin: 0 0 1.2rem; }
@@ -154,23 +155,65 @@
   var tVolver = null;
   function mostrar(cls, html, ms) { clearTimeout(tVolver); var m = $('kMsg'); m.className = 'k-msg ' + (cls || ''); m.innerHTML = html; if (cls) tVolver = setTimeout(function () { m.className = 'k-msg'; m.innerHTML = inicial(); }, ms || (cls === 'mal' ? 4500 : 3000)); }
 
-  // ---------- enviar un código a la caja
-  var enviando = false;
+  // ---------- catálogo en el celular: cada código se busca aquí, al instante
+  var CAT = { porCod: {}, listo: false, t: 0 };
+  var normCod = function (v) { return String(v == null ? '' : v).trim().toUpperCase().replace(/^0+(?=.)/, ''); };
+  function cargarCatalogo() {
+    return llamar('lector_catalogo', { t: S.token }).then(function (txt) {
+      var m = {}; String(txt || '').split('\n').forEach(function (l) { if (!l) return; var f = l.split('\t'); m[normCod(f[1])] = { id: Number(f[0]), codigo: f[1], desc: f[2] }; });
+      CAT.porCod = m; CAT.listo = true; CAT.t = Date.now();
+    });
+  }
+
+  // ---------- cola de envío: los productos van a la caja en segundo plano, agrupados, sin frenar la lectura
+  var cola = [], mandando = false;
+  function despachar() {
+    if (mandando || !cola.length) return;
+    mandando = true;
+    var lote = cola.splice(0, 50);
+    llamar('lector_ids', { t: S.token, ids: lote.map(function (x) { return x.id; }).join(',') }).then(function () {
+      lote.forEach(function (x) { x.li.querySelector('.est').textContent = '✓'; x.li.classList.remove('pend'); });
+      mandando = false; despachar();
+    }).catch(function (e) {
+      mandando = false;
+      if (/SESION_EXPIRADA|sesi[oó]n/i.test(e.message)) { salir(true, 'Su sesión terminó. Ingrese de nuevo.'); return; }
+      cola = lote.concat(cola);   // sin conexión: se reintenta, no se pierde nada
+      lote.forEach(function (x) { x.li.querySelector('.est').textContent = 'reintentando…'; });
+      setTimeout(despachar, 2000);
+    });
+  }
+  function agregarLista(p) {
+    var li = document.createElement('li'); li.className = 'pend';
+    li.innerHTML = '<b>' + esc(p.codigo) + '</b> <span style="flex:1">' + esc(p.desc) + '</span><span class="est">enviando…</span>';
+    $('ultimos').prepend(li); while ($('ultimos').children.length > 6) $('ultimos').lastChild.remove();
+    return li;
+  }
+
+  // ---------- un código leído
+  var buscando = false;
   function enviar(codigo) {
-    codigo = String(codigo || '').trim(); if (!codigo || enviando) return;
-    enviando = true; sonido(true);   // un solo pitido: el de la lectura
-    mostrar('', '<div class="loading">Enviando ' + esc(codigo) + '…</div>');
+    codigo = String(codigo || '').trim(); if (!codigo) return;
+    sonido(true);   // un solo pitido: el de la lectura
+    var p = CAT.porCod[normCod(codigo)];
+    if (p) {
+      mostrar('ok', '<p class="k-sent">Agregado a la caja</p><h1>' + esc(p.desc) + '</h1><p>' + esc(p.codigo) + '</p>', 2500);
+      $('kCam').classList.add('ok'); setTimeout(function () { $('kCam').classList.remove('ok'); }, 500);
+      cola.push({ id: p.id, li: agregarLista(p) }); despachar();
+      return;
+    }
+    // no está en el catálogo del celular (producto nuevo o catálogo aún cargando): se busca en el sistema
+    if (buscando) return; buscando = true;
+    mostrar('', '<div class="loading">Buscando ' + esc(codigo) + '…</div>');
     llamar('lector_enviar', { t: S.token, codigo: codigo }).then(function (r) {
       if (!r.ok) { vibrar(); mostrar('mal', '<p class="k-sent">No existe</p><h1>' + esc(codigo) + '</h1><p>Ese código no está en el sistema.</p>'); return; }
-      mostrar('ok', '<p class="k-sent">Enviado a la caja</p><h1>' + esc(r.desc) + '</h1><p>' + esc(r.codigo) + '</p>');
-      $('kCam').classList.add('ok'); setTimeout(function () { $('kCam').classList.remove('ok'); }, 600);
-      var li = document.createElement('li'); li.innerHTML = '<b>' + esc(r.codigo) + '</b> ' + esc(r.desc); $('ultimos').prepend(li);
-      while ($('ultimos').children.length > 5) $('ultimos').lastChild.remove();
+      CAT.porCod[normCod(r.codigo)] = { id: r.id, codigo: r.codigo, desc: r.desc };
+      mostrar('ok', '<p class="k-sent">Agregado a la caja</p><h1>' + esc(r.desc) + '</h1><p>' + esc(r.codigo) + '</p>', 2500);
+      agregarLista(r).querySelector('.est').textContent = '✓';
     }).catch(function (e) {
       vibrar();
       if (/SESION_EXPIRADA|sesi[oó]n/i.test(e.message)) { salir(true, 'Su sesión terminó. Ingrese de nuevo.'); return; }
       mostrar('mal', '<p class="k-sent">No se envió</p><h1>' + esc(codigo) + '</h1><p>' + esc(e.message) + '</p>');
-    }).then(function () { enviando = false; if (codigo === ultimo) tVisto = Date.now(); });
+    }).then(function () { buscando = false; });
   }
 
   // ---------- lector de códigos (el del navegador si existe; si no, ZXing)
@@ -191,17 +234,17 @@
     canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
     canvas.getContext('2d', { willReadFrequently: true }).drawImage(fuente, 0, 0, canvas.width, canvas.height);
     return prepararNativo().then(function (nat) {
-      if (nat) return nat.detect(canvas).then(function (r) { return r.length ? r[0].rawValue : ''; }).catch(function () { return ''; });
+      if (nat) return nat.detect(canvas).then(function (r) { return r.length ? { t: r[0].rawValue, qr: r[0].format === 'qr_code' } : null; }).catch(function () { return null; });
       return cargarZX().then(function () {
         var Z = window.ZXing;
         if (!mfr) { var hs = new Map(), f = Z.BarcodeFormat; hs.set(Z.DecodeHintType.POSSIBLE_FORMATS, [f.QR_CODE, f.CODE_128, f.EAN_13, f.EAN_8, f.UPC_A, f.UPC_E, f.CODE_39, f.ITF]); hs.set(Z.DecodeHintType.TRY_HARDER, true); mfr = new Z.MultiFormatReader(); mfr.setHints(hs); }
-        try { return mfr.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))).getText(); } catch (e) { return ''; }
+        try { var r = mfr.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(canvas)))); return { t: r.getText(), qr: r.getBarcodeFormat() === Z.BarcodeFormat.QR_CODE }; } catch (e) { return null; }
       });
     });
   }
 
   // ---------- cámara en vivo (cámara trasera)
-  var stream = null, bucle = null, ocupado = false, ultimo = '', tVisto = 0;
+  var stream = null, bucle = null, ocupado = false, ultimo = '', tVisto = 0, candidato = '', tCand = 0;
   function abrirCamara() {
     if (stream) { cerrarCamara(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { mostrar('mal', '<h1>Este navegador no da la cámara</h1><p>Use <b>Foto del código</b>.</p>'); return; }
@@ -213,15 +256,17 @@
         bucle = setInterval(function () {
           if (!stream || ocupado || !v.videoWidth) return;
           ocupado = true;
-          leerCodigo(v, v.videoWidth, v.videoHeight).then(function (t) {
-            if (!t) return;
-            // el mismo código sigue frente a la cámara (también mientras se envía): no se repite hasta que salga de la vista
-            if (t === ultimo && Date.now() - tVisto < 1500) { tVisto = Date.now(); return; }
-            if (enviando) return;
-            ultimo = t; tVisto = Date.now(); enviar(t);
+          leerCodigo(v, v.videoWidth, v.videoHeight).then(function (r) {
+            if (!r || !r.t) return;
+            var t = r.t, ahora = Date.now();
+            // el mismo código sigue frente a la cámara: no se repite hasta que salga de la vista
+            if (t === ultimo && ahora - tVisto < 1500) { tVisto = ahora; return; }
+            // código de barras: se confirma con dos lecturas iguales seguidas (evita lecturas equivocadas); el QR no lo necesita
+            if (!r.qr && !(t === candidato && ahora - tCand < 700)) { candidato = t; tCand = ahora; return; }
+            candidato = ''; ultimo = t; tVisto = ahora; enviar(t);
           }).catch(function (e) { mostrar('mal', '<h1>Sin lector</h1><p>' + esc(e.message) + '</p>'); cerrarCamara(); })
             .then(function () { ocupado = false; });
-        }, 220);
+        }, 150);
       });
     }).catch(function (e) {
       $('bCam').textContent = 'Escanear con la cámara';
@@ -239,9 +284,9 @@
     mostrar('', '<div class="loading">Leyendo el código…</div>');
     var url = URL.createObjectURL(f), img = new Image();
     img.onload = function () {
-      leerCodigo(img, img.naturalWidth, img.naturalHeight).then(function (t) {
+      leerCodigo(img, img.naturalWidth, img.naturalHeight).then(function (r) {
         URL.revokeObjectURL(url);
-        if (t) enviar(t); else { vibrar(); mostrar('mal', '<h1>No se encontró el código</h1><p>Tome la foto más cerca, con buena luz y sin reflejos.</p>'); }
+        if (r && r.t) enviar(r.t); else { vibrar(); mostrar('mal', '<h1>No se encontró el código</h1><p>Tome la foto más cerca, con buena luz y sin reflejos.</p>'); }
       }).catch(function (e) { mostrar('mal', '<h1>No se pudo leer</h1><p>' + esc(e.message) + '</p>'); });
     };
     img.onerror = function () { mostrar('mal', '<h1>No se pudo abrir la foto</h1>'); };
@@ -263,12 +308,14 @@
   function entrar() {
     $('kPunto').textContent = 'Lector · ' + (S.usuario.nombre || S.usuario.usuario);
     ver('vLector'); mostrar('', inicial());
+    cargarCatalogo().catch(function () { setTimeout(function () { cargarCatalogo().catch(function () { }); }, 5000); });
+    clearInterval(S.cat); S.cat = setInterval(function () { cargarCatalogo().catch(function () { }); }, 600000);
     clearInterval(ping); ping = setInterval(function () { llamar('lector_ping', { t: S.token }).catch(function (e) { if (/SESION_EXPIRADA|sesi[oó]n/i.test(e.message)) salir(true, 'Su sesión terminó. Ingrese de nuevo.'); }); }, 45000);
     if (leer('lector_cam')) abrirCamara();
   }
   function salir(silencioso, motivo) {
     if (!silencioso && S.token) llamar('lector_salir', { t: S.token }).catch(function () { });
-    cerrarCamara(); clearInterval(ping); S.token = ''; S.usuario = null; guardar('lector_token', null); guardar('lector_usuario', null);
+    cerrarCamara(); clearInterval(ping); clearInterval(S.cat); cola = []; S.token = ''; S.usuario = null; guardar('lector_token', null); guardar('lector_usuario', null);
     $('eLogin').textContent = motivo || ''; ver('vLogin'); $('iUsuario').value = leer('lector_ultimo_usuario') || ''; ($('iUsuario').value ? $('iPin') : $('iUsuario')).focus();
   }
   $('bSalir').onclick = function () { if (confirm('¿Salir del lector?')) salir(false); };
