@@ -138,7 +138,17 @@
 
   // ---------- sonido y mensajes
   var audio = null;
-  function sonido(ok) { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); var o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = ok ? 1250 : 260; g.gain.value = .15; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + (ok ? .1 : .35)); } catch (e) { } if (navigator.vibrate) navigator.vibrate(ok ? 60 : [80, 60, 80]); }
+  function vibrar() { if (navigator.vibrate) navigator.vibrate([80, 60, 80]); }
+  // pitido tipo escáner: onda cuadrada a 2,7 kHz, volumen alto (los parlantes del celular suenan más fuerte en ese tono)
+  function sonido(ok) {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume();
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      o.type = 'square'; o.frequency.value = ok ? 2700 : 400; g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(0, t + .12);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + .13);
+    } catch (e) { }
+    if (navigator.vibrate) navigator.vibrate(60);
+  }
   var ICONO = '<div class="k-icono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16 8v8"/></svg></div>';
   function inicial() { return ICONO + '<h1>Escanee el producto</h1><p>Lo que lea pasa a la caja de <b>' + esc(S.usuario ? S.usuario.usuario : '') + '</b> (pantalla Ventas).</p>'; }
   var tVolver = null;
@@ -148,18 +158,19 @@
   var enviando = false;
   function enviar(codigo) {
     codigo = String(codigo || '').trim(); if (!codigo || enviando) return;
-    enviando = true; mostrar('', '<div class="loading">Enviando ' + esc(codigo) + '…</div>');
+    enviando = true; sonido(true);   // un solo pitido: el de la lectura
+    mostrar('', '<div class="loading">Enviando ' + esc(codigo) + '…</div>');
     llamar('lector_enviar', { t: S.token, codigo: codigo }).then(function (r) {
-      if (!r.ok) { sonido(false); mostrar('mal', '<p class="k-sent">No existe</p><h1>' + esc(codigo) + '</h1><p>Ese código no está en el sistema.</p>'); return; }
-      sonido(true); mostrar('ok', '<p class="k-sent">Enviado a la caja</p><h1>' + esc(r.desc) + '</h1><p>' + esc(r.codigo) + '</p>');
+      if (!r.ok) { vibrar(); mostrar('mal', '<p class="k-sent">No existe</p><h1>' + esc(codigo) + '</h1><p>Ese código no está en el sistema.</p>'); return; }
+      mostrar('ok', '<p class="k-sent">Enviado a la caja</p><h1>' + esc(r.desc) + '</h1><p>' + esc(r.codigo) + '</p>');
       $('kCam').classList.add('ok'); setTimeout(function () { $('kCam').classList.remove('ok'); }, 600);
       var li = document.createElement('li'); li.innerHTML = '<b>' + esc(r.codigo) + '</b> ' + esc(r.desc); $('ultimos').prepend(li);
       while ($('ultimos').children.length > 5) $('ultimos').lastChild.remove();
     }).catch(function (e) {
-      sonido(false);
+      vibrar();
       if (/SESION_EXPIRADA|sesi[oó]n/i.test(e.message)) { salir(true, 'Su sesión terminó. Ingrese de nuevo.'); return; }
       mostrar('mal', '<p class="k-sent">No se envió</p><h1>' + esc(codigo) + '</h1><p>' + esc(e.message) + '</p>');
-    }).then(function () { enviando = false; });
+    }).then(function () { enviando = false; if (codigo === ultimo) tVisto = Date.now(); });
   }
 
   // ---------- lector de códigos (el del navegador si existe; si no, ZXing)
@@ -200,12 +211,13 @@
       $('bCam').textContent = 'Cerrar cámara'; guardar('lector_cam', '1');
       return v.play().then(function () {
         bucle = setInterval(function () {
-          if (!stream || ocupado || enviando || !v.videoWidth) return;
+          if (!stream || ocupado || !v.videoWidth) return;
           ocupado = true;
           leerCodigo(v, v.videoWidth, v.videoHeight).then(function (t) {
             if (!t) return;
-            // el mismo código sigue frente a la cámara: no se repite hasta que salga de la vista
+            // el mismo código sigue frente a la cámara (también mientras se envía): no se repite hasta que salga de la vista
             if (t === ultimo && Date.now() - tVisto < 1500) { tVisto = Date.now(); return; }
+            if (enviando) return;
             ultimo = t; tVisto = Date.now(); enviar(t);
           }).catch(function (e) { mostrar('mal', '<h1>Sin lector</h1><p>' + esc(e.message) + '</p>'); cerrarCamara(); })
             .then(function () { ocupado = false; });
@@ -229,14 +241,14 @@
     img.onload = function () {
       leerCodigo(img, img.naturalWidth, img.naturalHeight).then(function (t) {
         URL.revokeObjectURL(url);
-        if (t) enviar(t); else { sonido(false); mostrar('mal', '<h1>No se encontró el código</h1><p>Tome la foto más cerca, con buena luz y sin reflejos.</p>'); }
+        if (t) enviar(t); else { vibrar(); mostrar('mal', '<h1>No se encontró el código</h1><p>Tome la foto más cerca, con buena luz y sin reflejos.</p>'); }
       }).catch(function (e) { mostrar('mal', '<h1>No se pudo leer</h1><p>' + esc(e.message) + '</p>'); });
     };
     img.onerror = function () { mostrar('mal', '<h1>No se pudo abrir la foto</h1>'); };
     img.src = url;
   };
   $('bEscribir').onclick = function () { var v = prompt('Código del producto'); if (v) enviar(v); };
-  $('bCam').onclick = abrirCamara;
+  $('bCam').onclick = function () { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) { } abrirCamara(); };
 
   // ---------- ingreso / salida
   $('fLogin').addEventListener('submit', function (ev) {
