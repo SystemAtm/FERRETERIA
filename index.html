@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ferretería YOYIN · Sistema de ventas</title>
+  <title>Sistema de ventas</title>
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23ea580c'/%3E%3Cpath d='M14.7 6.3a4 4 0 0 0-5.4 5.4L4.5 16.5l3 3 4.8-4.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
   <style>
@@ -24,23 +24,31 @@
 <body>
   <div id="portada">
     <div class="logo"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg></div>
-    <h1>Ferretería "YOYIN"</h1>
+    <h1 id="nombre">Sistema de ventas</h1>
     <div class="giro"></div>
     <p>Abriendo el sistema…</p>
     <a id="ayuda" target="_blank" rel="noopener">¿No carga? Abrir en una pestaña nueva</a>
   </div>
 
-  <iframe id="app" title="Ferretería YOYIN · Sistema de ventas" allow="clipboard-write; clipboard-read"></iframe>
+  <iframe id="app" title="Sistema de ventas" allow="clipboard-write; clipboard-read; camera"></iframe>
 
   <script>
     /* ====== Pegue aquí la URL de la implementación (Implementar → Administrar implementaciones → URL que termina en /exec) ====== */
-    const URL_SISTEMA = 'https://script.google.com/macros/s/AKfycbyXu0Q83-OR-2sPjI4jcgUbdL9BAwWAnYNy3iyYfkjBlxL8_denQoLE3mr9IQExod8v/exec';
+    const URL_SISTEMA = 'https://script.google.com/macros/s/AKfycbw38DuaKuVLMNgMdD7gRgQCvPhmmjX13WcjrDYpEwHR823h3Yfm6bsREFetZBVQj6dn/exec';
 
     const app = document.getElementById('app'), portada = document.getElementById('portada'), ayuda = document.getElementById('ayuda');
     ayuda.href = URL_SISTEMA;
     app.addEventListener('load', () => portada.classList.add('fuera'));
     setTimeout(() => { ayuda.style.display = 'inline'; }, 12000);   // si tarda mucho, ofrece abrirlo directo
     app.src = URL_SISTEMA;
+
+    /* El nombre del negocio sale de Configuración del sistema (la última vez que se abrió queda guardado) */
+    const ponerNombre = n => { if (!n) return; document.getElementById('nombre').textContent = n; document.title = n + ' · Sistema de ventas'; };
+    try { ponerNombre(localStorage.getItem('negocio_nombre')); } catch (e) { }
+    window._negocio = r => { if (r && r.ok && r.data && r.data.negocio) { ponerNombre(r.data.negocio); try { localStorage.setItem('negocio_nombre', r.data.negocio); } catch (e) { } } };
+    const js = document.createElement('script');
+    js.src = URL_SISTEMA + '?accion=lector_info&callback=_negocio&_=' + Date.now();
+    document.head.appendChild(js);
   </script>
 </body>
 </html>
